@@ -2,6 +2,39 @@ import { useEffect, useState } from 'react'
 import axios from 'axios'
 import './AssessmentResults.css'
 
+interface QuestionAnswer {
+  question_id: string
+  question_title: string
+  question_suite: string
+  question_sequence: number
+  is_reflection: boolean
+  reflection_prompt: string | null
+  element: string
+  max_score: number
+  is_answered: boolean
+  answer_id: string | null
+  answer_value: number | null
+  answer_text: string | null
+  answer_option_id: string | null
+  text_answer: string | null
+  numeric_value: number | null
+  answer_explanation: string | null
+  option_number: number | null
+}
+
+interface ElementScore {
+  element: string
+  total_questions: number
+  answered_questions: number
+  completion_percentage: number
+  scores: {
+    total_score: number
+    max_score: number
+    percentage: number
+  }
+  question_answers: QuestionAnswer[]
+}
+
 interface AssessmentResults {
   instance: {
     id: string
@@ -17,7 +50,7 @@ interface AssessmentResults {
     max_score: number
     percentage: number
   }
-  element_scores: Record<string, any>
+  element_scores: Record<string, ElementScore>
   insights: Array<{
     type: string
     message: string
@@ -185,6 +218,85 @@ export default function AssessmentResults({ instanceId }: Props) {
           </div>
         </div>
       )}
+
+      {/* Questions Breakdown */}
+      {Object.values(results.element_scores).map((elementScore) => (
+        elementScore.question_answers && elementScore.question_answers.length > 0 && (
+          <div key={elementScore.element} className="card questions-breakdown-card">
+            <h3>Question-by-Question Breakdown - Element {elementScore.element}</h3>
+            <div className="questions-list">
+              {elementScore.question_answers.map((question, index) => (
+                <div key={question.question_id} className={`question-item ${question.is_answered ? 'answered' : 'unanswered'}`}>
+                  <div className="question-header">
+                    <div className="question-number-title">
+                      <span className="question-number">Q{index + 1}</span>
+                      <h4 className="question-title">{question.question_title}</h4>
+                    </div>
+                    <div className="question-status">
+                      {question.is_answered && question.answer_text ? (
+                        <span 
+                          className="answer-badge"
+                          style={{ 
+                            backgroundColor: getScoreColor((((question.answer_value! - 1) / (question.max_score - 1)) || 0) * 100)
+                          }}
+                        >
+                          {question.answer_text}
+                        </span>
+                      ) : (
+                        <span className="answer-badge unanswered-badge">Not Answered</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {question.question_suite && (
+                    <p className="question-suite">Suite: {question.question_suite}</p>
+                  )}
+
+                  {question.is_reflection && (
+                    <div className="reflection-indicator">
+                      <span className="reflection-label">Reflection Question</span>
+                      {question.reflection_prompt && (
+                        <p className="reflection-prompt">{question.reflection_prompt}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {question.is_answered ? (
+                    <div className="answer-section">
+                      {question.answer_text && (
+                        <div className="answer-details">
+                          <p><strong>Your Selection:</strong> {question.answer_text}</p>
+                          {question.answer_explanation && (
+                            <p className="answer-explanation"><strong>Explanation:</strong> {question.answer_explanation}</p>
+                          )}
+                        </div>
+                      )}
+                      {question.text_answer && (
+                        <div className="text-answer">
+                          <p><strong>Your Response:</strong></p>
+                          <p className="text-answer-content">{question.text_answer}</p>
+                        </div>
+                      )}
+                      {question.numeric_value !== null && (
+                        <div className="numeric-answer">
+                          <p><strong>Numeric Value:</strong> {question.numeric_value}</p>
+                        </div>
+                      )}
+                      <div className="answer-score">
+                        <p><strong>Score:</strong> {question.answer_value} / {question.max_score} points</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="unanswered-message">
+                      <p>This question was not answered</p>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      ))}
     </div>
   )
 }
