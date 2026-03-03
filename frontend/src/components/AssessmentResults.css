@@ -35,6 +35,23 @@
   font-size: 1.3rem;
 }
 
+/* Chart Card */
+.chart-card {
+  background: linear-gradient(to bottom, #ffffff 0%, #f9fafb 100%);
+  padding: 2rem;
+  border-radius: 12px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  border: 1px solid #e5e7eb;
+}
+
+.chart-card h3 {
+  color: #1f2937;
+  margin-bottom: 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
 /* Progress Card */
 .progress-card {
   display: flex;

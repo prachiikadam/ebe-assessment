@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, lazy, Suspense } from 'react'
 import axios from 'axios'
 import './AssessmentResults.css'
+
+// Lazy load chart components
+const BarChart = lazy(() => import('./charts/BarChart'))
+
+import type { BarChartDataPoint } from './charts/BarChart'
 
 interface QuestionAnswer {
   question_id: string
@@ -107,6 +112,30 @@ export default function AssessmentResults({ instanceId }: Props) {
     return '#e74c3c'
   }
 
+  // Transform question scores for bar chart
+  const getBarChartData = (): BarChartDataPoint[] => {
+    const allQuestions: BarChartDataPoint[] = []
+    
+    Object.values(results.element_scores).forEach((elementScore) => {
+      elementScore.question_answers.forEach((question) => {
+        if (!question.is_reflection && question.is_answered && question.answer_value !== null) {
+          const percentage = Math.round(((question.answer_value - 1) / (question.max_score - 1)) * 100) || 0
+          allQuestions.push({
+            name: `Q${question.question_sequence}`,
+            value: percentage,
+            color: getScoreColor(percentage)
+          })
+        }
+      })
+    })
+    
+    return allQuestions.sort((a, b) => {
+      const numA = parseInt(a.name.substring(1))
+      const numB = parseInt(b.name.substring(1))
+      return numA - numB
+    })
+  }
+
   return (
     <div className="assessment-results">
       <div className="results-header">
@@ -165,6 +194,20 @@ export default function AssessmentResults({ instanceId }: Props) {
           </div>
         </div>
       </div>
+
+      {/* Bar Chart - Question Scores Visualization */}
+      {getBarChartData().length > 0 && (
+        <div className="card chart-card">
+          <h3>Score per Question</h3>
+          <Suspense fallback={<div className="chart-loading">Loading chart</div>}>
+            <BarChart
+              data={getBarChartData()}
+              height={400}
+              yAxisLabel="Score (%)"
+            />
+          </Suspense>
+        </div>
+      )}
 
       {/* Element Scores */}
       {Object.keys(results.element_scores).length > 0 && (
