@@ -1,74 +1,23 @@
 import { useEffect, useState, lazy, Suspense } from 'react'
 import axios from 'axios'
 import './AssessmentResults.css'
+import {
+  normalizeAssessmentResults,
+  type AssessmentResultsData,
+  type ElementScore
+} from './assessmentResultsTransform'
 
 // Lazy load chart components
 const BarChart = lazy(() => import('./charts/BarChart'))
 
 import type { BarChartDataPoint } from './charts/BarChart'
 
-interface QuestionAnswer {
-  question_id: string
-  question_title: string
-  question_suite: string
-  question_sequence: number
-  is_reflection: boolean
-  reflection_prompt: string | null
-  element: string
-  max_score: number
-  is_answered: boolean
-  answer_id: string | null
-  answer_value: number | null
-  answer_text: string | null
-  answer_option_id: string | null
-  text_answer: string | null
-  numeric_value: number | null
-  answer_explanation: string | null
-  option_number: number | null
-}
-
-interface ElementScore {
-  element: string
-  total_questions: number
-  answered_questions: number
-  completion_percentage: number
-  scores: {
-    total_score: number
-    max_score: number
-    percentage: number
-  }
-  question_answers: QuestionAnswer[]
-}
-
-interface AssessmentResults {
-  instance: {
-    id: string
-    completed: boolean
-    completed_at: string | null
-    element: string
-  }
-  total_questions: number
-  answered_questions: number
-  completion_percentage: number
-  scores: {
-    total_score: number
-    max_score: number
-    percentage: number
-  }
-  element_scores: Record<string, ElementScore>
-  insights: Array<{
-    type: string
-    message: string
-    positive: boolean
-  }>
-}
-
 interface Props {
   instanceId: string
 }
 
 export default function AssessmentResults({ instanceId }: Props) {
-  const [results, setResults] = useState<AssessmentResults | null>(null)
+  const [results, setResults] = useState<AssessmentResultsData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -83,7 +32,7 @@ export default function AssessmentResults({ instanceId }: Props) {
         const response = await axios.get(
           `${import.meta.env.VITE_API_URL || 'http://localhost:8002'}/api/assessment/results/${instanceId}`
         )
-        setResults(response.data)
+        setResults(normalizeAssessmentResults(response.data))
       } catch (err: any) {
         setError(err.response?.data?.error || 'Failed to load assessment results')
       } finally {
@@ -112,14 +61,16 @@ export default function AssessmentResults({ instanceId }: Props) {
     return '#e74c3c'
   }
 
+  const elementScores = Object.values(results.element_scores)
+
   // Transform question scores for bar chart
   const getBarChartData = (): BarChartDataPoint[] => {
     const allQuestions: BarChartDataPoint[] = []
     
-    Object.values(results.element_scores).forEach((elementScore) => {
+    elementScores.forEach((elementScore) => {
       elementScore.question_answers.forEach((question) => {
-        if (!question.is_reflection && question.is_answered && question.answer_value !== null) {
-          const percentage = Math.round(((question.answer_value - 1) / (question.max_score - 1)) * 100) || 0
+        if (!question.is_reflection && question.is_answered && question.score_percentage !== null) {
+          const percentage = question.score_percentage
           allQuestions.push({
             name: `Q${question.question_sequence}`,
             value: percentage,
@@ -136,11 +87,35 @@ export default function AssessmentResults({ instanceId }: Props) {
     })
   }
 
+  const barChartData = getBarChartData()
+
   return (
     <div className="assessment-results">
       <div className="results-header">
         <h2>Assessment Results - Element {results.instance.element}</h2>
         <p className="instance-id">Instance: {results.instance.id}</p>
+      </div>
+
+      <div className="card derived-metrics-card">
+        <h3>Derived Metrics</h3>
+        <div className="derived-metrics-grid">
+          <div className="metric-item">
+            <span className="metric-label">Answer Rate</span>
+            <span className="metric-value">{results.derived.answer_rate}%</span>
+          </div>
+          <div className="metric-item">
+            <span className="metric-label">Unanswered</span>
+            <span className="metric-value">{results.derived.unanswered_questions}</span>
+          </div>
+          <div className="metric-item">
+            <span className="metric-label">Avg Answered Score</span>
+            <span className="metric-value">{results.derived.average_answered_score}%</span>
+          </div>
+          <div className="metric-item">
+            <span className="metric-label">Strongest Element</span>
+            <span className="metric-value">{results.derived.strongest_element ?? 'N/A'}</span>
+          </div>
+        </div>
       </div>
 
       {/* Progress Card */}
@@ -195,26 +170,12 @@ export default function AssessmentResults({ instanceId }: Props) {
         </div>
       </div>
 
-      {/* Bar Chart - Question Scores Visualization */}
-      {getBarChartData().length > 0 && (
-        <div className="card chart-card">
-          <h3>Score per Question</h3>
-          <Suspense fallback={<div className="chart-loading">Loading chart</div>}>
-            <BarChart
-              data={getBarChartData()}
-              height={400}
-              yAxisLabel="Score (%)"
-            />
-          </Suspense>
-        </div>
-      )}
-
       {/* Element Scores */}
-      {Object.keys(results.element_scores).length > 0 && (
+      {elementScores.length > 0 && (
         <div className="card element-scores-card">
           <h3>Scores by Element</h3>
           <div className="element-scores">
-            {Object.values(results.element_scores).map((elementScore: any) => (
+            {elementScores.map((elementScore: ElementScore) => (
               <div key={elementScore.element} className="element-score">
                 <div className="element-header">
                   <span className="element-name">Element {elementScore.element}</span>
@@ -261,9 +222,21 @@ export default function AssessmentResults({ instanceId }: Props) {
           </div>
         </div>
       )}
-
+      {/* Bar Chart - Question Scores Visualization */}
+      {barChartData.length > 0 && (
+        <div className="card chart-card">
+          <h3>Score per Question</h3>
+          <Suspense fallback={<div className="chart-loading">Loading chart</div>}>
+            <BarChart
+              data={barChartData}
+              height={400}
+              yAxisLabel="Score (%)"
+            />
+          </Suspense>
+        </div>
+      )}
       {/* Questions Breakdown */}
-      {Object.values(results.element_scores).map((elementScore) => (
+      {elementScores.map((elementScore) => (
         elementScore.question_answers && elementScore.question_answers.length > 0 && (
           <div key={elementScore.element} className="card questions-breakdown-card">
             <h3>Question-by-Question Breakdown - Element {elementScore.element}</h3>
@@ -280,7 +253,7 @@ export default function AssessmentResults({ instanceId }: Props) {
                         <span 
                           className="answer-badge"
                           style={{ 
-                            backgroundColor: getScoreColor((((question.answer_value! - 1) / (question.max_score - 1)) || 0) * 100)
+                            backgroundColor: getScoreColor(question.score_percentage ?? 0)
                           }}
                         >
                           {question.answer_text}

@@ -52,6 +52,35 @@
   letter-spacing: -0.025em;
 }
 
+.derived-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1rem;
+  background: #f8f9fa;
+  border-radius: 8px;
+}
+
+.metric-label {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: #7f8c8d;
+  font-weight: 600;
+}
+
+.metric-value {
+  font-size: 1.35rem;
+  color: #2c3e50;
+  font-weight: 700;
+}
+
 /* Progress Card */
 .progress-card {
   display: flex;
@@ -408,6 +437,10 @@
 
 /* Responsive */
 @media (max-width: 768px) {
+  .derived-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .element-header {
     flex-direction: column;
     align-items: flex-start;
