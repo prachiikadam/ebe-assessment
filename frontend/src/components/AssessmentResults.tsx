@@ -30,40 +30,7 @@ export default function AssessmentResults({ instanceId }: Props) {
 
   const [questionSort, setQuestionSort] = useState<'default' | 'ascending' | 'descending'>('default')
 
-  useEffect(() => {
-    if (!instanceId) return
-
-    const fetchResults = async () => {
-      setLoading(true)
-      setError(null)
-
-      try {
-        const response = await axios.get(
-          `${import.meta.env.VITE_API_URL || 'http://localhost:8002'}/api/assessment/results/${instanceId}`
-        )
-        setResults(normalizeAssessmentResults(response.data))
-      } catch (err: any) {
-        setError(err.response?.data?.error || 'Failed to load assessment results')
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchResults()
-  }, [instanceId])
-
-  if (loading) {
-    return <div className="loading">Loading results...</div>
-  }
-
-  if (error) {
-    return <div className="error">Error: {error}</div>
-  }
-
-  if (!results) {
-    return <div className="empty">No results to display</div>
-  }
-
+  // Define all hooks at the top, before any return statements
   const getScoreColor = useCallback((percentage: number) => {
     if (percentage >= 80) return '#27ae60'
     if (percentage >= 60) return '#f39c12'
@@ -126,6 +93,40 @@ export default function AssessmentResults({ instanceId }: Props) {
     },
     [questionFilters, questionSort]
   )
+
+  useEffect(() => {
+    if (!instanceId) return
+
+    const fetchResults = async () => {
+      setLoading(true)
+      setError(null)
+
+      try {
+        const response = await axios.get(
+          `${import.meta.env.VITE_API_URL || 'http://localhost:8002'}/api/assessment/results/${instanceId}`
+        )
+        setResults(normalizeAssessmentResults(response.data))
+      } catch (err: any) {
+        setError(err.response?.data?.error || 'Failed to load assessment results')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchResults()
+  }, [instanceId])
+
+  if (loading) {
+    return <div className="loading">Loading results...</div>
+  }
+
+  if (error) {
+    return <div className="error">Error: {error}</div>
+  }
+
+  if (!results) {
+    return <div className="empty">No results to display</div>
+  }
 
 
 
