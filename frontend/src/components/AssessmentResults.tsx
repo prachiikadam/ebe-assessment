@@ -8,11 +8,10 @@ import {
   type ElementScore,
   type QuestionAnswer
 } from './assessmentResultsTransform'
+import type { BarChartDataPoint } from './charts/BarChart.types'
 
 // Lazy load chart components
 const BarChart = lazy(() => import('./charts/BarChart'))
-
-import type { BarChartDataPoint } from './charts/BarChart'
 
 interface Props {
   instanceId: string
