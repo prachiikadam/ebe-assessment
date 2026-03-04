@@ -1,10 +1,11 @@
-import { useEffect, useState, lazy, Suspense } from 'react'
+import { useEffect, useState, lazy, Suspense, useMemo, useCallback } from 'react'
 import axios from 'axios'
 import './AssessmentResults.css'
 import {
   normalizeAssessmentResults,
   type AssessmentResultsData,
-  type ElementScore
+  type ElementScore,
+  type QuestionAnswer
 } from './assessmentResultsTransform'
 
 // Lazy load chart components
@@ -20,6 +21,14 @@ export default function AssessmentResults({ instanceId }: Props) {
   const [results, setResults] = useState<AssessmentResultsData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter and sort states
+  const [questionFilters, setQuestionFilters] = useState({
+    type: 'all', // 'all' | 'reflection' | 'regular'
+    answerStatus: 'all' // 'all' | 'answered' | 'unanswered'
+  })
+
+  const [questionSort, setQuestionSort] = useState<'default' | 'ascending' | 'descending'>('default')
 
   useEffect(() => {
     if (!instanceId) return
@@ -55,16 +64,20 @@ export default function AssessmentResults({ instanceId }: Props) {
     return <div className="empty">No results to display</div>
   }
 
-  const getScoreColor = (percentage: number) => {
+  const getScoreColor = useCallback((percentage: number) => {
     if (percentage >= 80) return '#27ae60'
     if (percentage >= 60) return '#f39c12'
     return '#e74c3c'
-  }
+  }, [])
 
-  const elementScores = Object.values(results.element_scores)
+  // Memoize element scores extraction
+  const elementScores = useMemo(() => {
+    if (!results) return []
+    return Object.values(results.element_scores)
+  }, [results])
 
-  // Transform question scores for bar chart
-  const getBarChartData = (): BarChartDataPoint[] => {
+  // Transform question scores for bar chart - memoized
+  const barChartData = useMemo(() => {
     const allQuestions: BarChartDataPoint[] = []
     
     elementScores.forEach((elementScore) => {
@@ -85,9 +98,36 @@ export default function AssessmentResults({ instanceId }: Props) {
       const numB = parseInt(b.name.substring(1))
       return numA - numB
     })
-  }
+  }, [elementScores, getScoreColor])
 
-  const barChartData = getBarChartData()
+  // Memoize filter and sort logic
+  const getFilteredQuestionsForElement = useCallback(
+    (questions: QuestionAnswer[]): QuestionAnswer[] => {
+      let filtered = questions.filter((question) => {
+        // Type filter
+        if (questionFilters.type === 'reflection' && !question.is_reflection) return false
+        if (questionFilters.type === 'regular' && question.is_reflection) return false
+
+        // Answer status filter
+        if (questionFilters.answerStatus === 'answered' && !question.is_answered) return false
+        if (questionFilters.answerStatus === 'unanswered' && question.is_answered) return false
+
+        return true
+      })
+
+      // Apply sorting
+      if (questionSort === 'ascending') {
+        filtered.sort((a, b) => (a.score_percentage ?? 0) - (b.score_percentage ?? 0))
+      } else if (questionSort === 'descending') {
+        filtered.sort((a, b) => (b.score_percentage ?? 0) - (a.score_percentage ?? 0))
+      }
+
+      return filtered
+    },
+    [questionFilters, questionSort]
+  )
+
+
 
   return (
     <div className="assessment-results">
@@ -236,83 +276,118 @@ export default function AssessmentResults({ instanceId }: Props) {
         </div>
       )}
       {/* Questions Breakdown */}
-      {elementScores.map((elementScore) => (
-        elementScore.question_answers && elementScore.question_answers.length > 0 && (
-          <div key={elementScore.element} className="card questions-breakdown-card">
-            <h3>Question-by-Question Breakdown - Element {elementScore.element}</h3>
-            <div className="questions-list">
-              {elementScore.question_answers.map((question, index) => (
-                <div key={question.question_id} className={`question-item ${question.is_answered ? 'answered' : 'unanswered'}`}>
-                  <div className="question-header">
-                    <div className="question-number-title">
-                      <span className="question-number">Q{index + 1}</span>
-                      <h4 className="question-title">{question.question_title}</h4>
-                    </div>
-                    <div className="question-status">
-                      {question.is_answered && question.answer_text ? (
-                        <span 
-                          className="answer-badge"
-                          style={{ 
-                            backgroundColor: getScoreColor(question.score_percentage ?? 0)
-                          }}
-                        >
-                          {question.answer_text}
-                        </span>
-                      ) : (
-                        <span className="answer-badge unanswered-badge">Not Answered</span>
-                      )}
-                    </div>
+      {elementScores.map((elementScore) => {
+        const filteredQuestions = getFilteredQuestionsForElement(elementScore.question_answers);
+        return (
+          elementScore.question_answers && elementScore.question_answers.length > 0 && (
+            <div key={elementScore.element} className="card questions-breakdown-card">
+              <div className="section-header-with-filters">
+                <h3>Question-by-Question Breakdown - Element {elementScore.element}</h3>
+                <div className="filter-controls">
+                  <div className="filter-group">
+                    <label>Type:</label>
+                    <select value={questionFilters.type} onChange={(e) => setQuestionFilters({ ...questionFilters, type: e.target.value as 'all' | 'reflection' | 'regular' })}>
+                      <option value="all">All</option>
+                      <option value="reflection">Reflection</option>
+                      <option value="regular">Regular</option>
+                    </select>
                   </div>
+                  <div className="filter-group">
+                    <label>Status:</label>
+                    <select value={questionFilters.answerStatus} onChange={(e) => setQuestionFilters({ ...questionFilters, answerStatus: e.target.value as 'all' | 'answered' | 'unanswered' })}>
+                      <option value="all">All</option>
+                      <option value="answered">Answered</option>
+                      <option value="unanswered">Unanswered</option>
+                    </select>
+                  </div>
+                  <div className="filter-group">
+                    <label>Sort by Score:</label>
+                    <select value={questionSort} onChange={(e) => setQuestionSort(e.target.value as 'default' | 'ascending' | 'descending')}>
+                      <option value="default">Default</option>
+                      <option value="ascending">Lowest First</option>
+                      <option value="descending">Highest First</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div className="questions-list">
+                {filteredQuestions.length > 0 ? (
+                  filteredQuestions.map((question, index) => (
+                    <div key={question.question_id} className={`question-item ${question.is_answered ? 'answered' : 'unanswered'}`}>
+                      <div className="question-header">
+                        <div className="question-number-title">
+                          <span className="question-number">Q{index + 1}</span>
+                          <h4 className="question-title">{question.question_title}</h4>
+                        </div>
+                        <div className="question-status">
+                          {question.is_answered && question.answer_text ? (
+                            <span 
+                              className="answer-badge"
+                              style={{ 
+                                backgroundColor: getScoreColor(question.score_percentage ?? 0)
+                              }}
+                            >
+                              {question.answer_text}
+                            </span>
+                          ) : (
+                            <span className="answer-badge unanswered-badge">Not Answered</span>
+                          )}
+                        </div>
+                      </div>
 
-                  {question.question_suite && (
-                    <p className="question-suite">Suite: {question.question_suite}</p>
-                  )}
-
-                  {question.is_reflection && (
-                    <div className="reflection-indicator">
-                      <span className="reflection-label">Reflection Question</span>
-                      {question.reflection_prompt && (
-                        <p className="reflection-prompt">{question.reflection_prompt}</p>
+                      {question.question_suite && (
+                        <p className="question-suite">Suite: {question.question_suite}</p>
                       )}
-                    </div>
-                  )}
 
-                  {question.is_answered ? (
-                    <div className="answer-section">
-                      {question.answer_text && (
-                        <div className="answer-details">
-                          <p><strong>Your Selection:</strong> {question.answer_text}</p>
-                          {question.answer_explanation && (
-                            <p className="answer-explanation"><strong>Explanation:</strong> {question.answer_explanation}</p>
+                      {question.is_reflection && (
+                        <div className="reflection-indicator">
+                          <span className="reflection-label">Reflection Question</span>
+                          {question.reflection_prompt && (
+                            <p className="reflection-prompt">{question.reflection_prompt}</p>
                           )}
                         </div>
                       )}
-                      {question.text_answer && (
-                        <div className="text-answer">
-                          <p><strong>Your Response:</strong></p>
-                          <p className="text-answer-content">{question.text_answer}</p>
+
+                      {question.is_answered ? (
+                        <div className="answer-section">
+                          {question.answer_text && (
+                            <div className="answer-details">
+                              <p><strong>Your Selection:</strong> {question.answer_text}</p>
+                              {question.answer_explanation && (
+                                <p className="answer-explanation"><strong>Explanation:</strong> {question.answer_explanation}</p>
+                              )}
+                            </div>
+                          )}
+                          {question.text_answer && (
+                            <div className="text-answer">
+                              <p><strong>Your Response:</strong></p>
+                              <p className="text-answer-content">{question.text_answer}</p>
+                            </div>
+                          )}
+                          {question.numeric_value !== null && (
+                            <div className="numeric-answer">
+                              <p><strong>Numeric Value:</strong> {question.numeric_value}</p>
+                            </div>
+                          )}
+                          <div className="answer-score">
+                            <p><strong>Score:</strong> {question.answer_value} / {question.max_score} points</p>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="unanswered-message">
+                          <p>This question was not answered</p>
                         </div>
                       )}
-                      {question.numeric_value !== null && (
-                        <div className="numeric-answer">
-                          <p><strong>Numeric Value:</strong> {question.numeric_value}</p>
-                        </div>
-                      )}
-                      <div className="answer-score">
-                        <p><strong>Score:</strong> {question.answer_value} / {question.max_score} points</p>
-                      </div>
                     </div>
-                  ) : (
-                    <div className="unanswered-message">
-                      <p>This question was not answered</p>
-                    </div>
-                  )}
-                </div>
-              ))}
+                  ))
+                ) : (
+                  <p className="no-results">No questions match the selected filters</p>
+                )}
+              </div>
             </div>
-          </div>
-        )
-      ))}
+          )
+        );
+      })}
     </div>
   )
 }
