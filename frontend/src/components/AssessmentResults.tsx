@@ -1,6 +1,7 @@
 import { useEffect, useState, lazy, Suspense, useMemo, useCallback } from 'react'
 import axios from 'axios'
 import './AssessmentResults.css'
+import { getScoreColor as getScoreColorFromTheme } from '../theme'
 import {
   normalizeAssessmentResults,
   type AssessmentResultsData,
@@ -32,9 +33,7 @@ export default function AssessmentResults({ instanceId }: Props) {
 
   // Define all hooks at the top, before any return statements
   const getScoreColor = useCallback((percentage: number) => {
-    if (percentage >= 80) return '#27ae60'
-    if (percentage >= 60) return '#f39c12'
-    return '#e74c3c'
+    return getScoreColorFromTheme(percentage)
   }, [])
 
   // Memoize element scores extraction
